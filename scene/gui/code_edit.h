@@ -433,6 +433,8 @@ public:
 
 	bool can_fold_line(int p_line) const;
 
+	int get_folding_block_end(int p_line) const;
+
 	void fold_line(int p_line);
 	void unfold_line(int p_line);
 	void fold_all_lines();
