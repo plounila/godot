@@ -1732,17 +1732,13 @@ bool CodeEdit::can_fold_line(int p_line) const {
 	return false;
 }
 
-bool CodeEdit::_fold_line(int p_line) {
-	ERR_FAIL_INDEX_V(p_line, get_line_count(), false);
-	if (!is_line_folding_enabled() || !can_fold_line(p_line)) {
-		return false;
-	}
+int CodeEdit::get_folding_block_end(int p_line) const {
+	ERR_FAIL_INDEX_V(p_line, get_line_count(), -1);
 
-	/* Find the last line to be hidden. */
 	const int line_count = get_line_count() - 1;
 	int end_line = line_count;
 
-	// Fold code region.
+	// Code region.
 	if (is_line_code_region_start(p_line)) {
 		int region_level = 0;
 		for (int endregion_line = p_line + 1; endregion_line < get_line_count(); endregion_line++) {
@@ -1757,42 +1753,56 @@ bool CodeEdit::_fold_line(int p_line) {
 				}
 			}
 		}
-		set_line_background_color(p_line, theme_cache.folded_code_region_color);
+		return end_line;
 	}
 
 	int in_comment = is_in_comment(p_line);
 	int in_string = (in_comment == -1) ? is_in_string(p_line) : -1;
-	if (!is_line_code_region_start(p_line)) {
-		if (in_string != -1 || in_comment != -1) {
-			end_line = get_delimiter_end_position(p_line, get_line(p_line).size() - 1).y;
-			// End line is the same therefore we have a block of single line delimiters.
-			if (end_line == p_line) {
-				for (int i = p_line + 1; i <= line_count; i++) {
-					if ((in_string != -1 && is_in_string(i) == -1) || (in_comment != -1 && is_in_comment(i) == -1)) {
-						break;
-					}
-					if (in_comment != -1 && (is_line_code_region_start(i) || is_line_code_region_end(i))) {
-						// A code region tag should split a comment block, ending it early.
-						break;
-					}
-					end_line = i;
-				}
-			}
-		} else {
-			int start_indent = get_indent_level(p_line);
+	if (in_string != -1 || in_comment != -1) {
+		end_line = get_delimiter_end_position(p_line, get_line(p_line).size() - 1).y;
+		// End line is the same therefore we have a block of single line delimiters.
+		if (end_line == p_line) {
 			for (int i = p_line + 1; i <= line_count; i++) {
-				if (get_line(i).strip_edges().is_empty()) {
-					continue;
-				}
-				if (get_indent_level(i) > start_indent) {
-					end_line = i;
-					continue;
-				}
-				if (is_in_string(i) == -1 && is_in_comment(i) == -1) {
+				if ((in_string != -1 && is_in_string(i) == -1) || (in_comment != -1 && is_in_comment(i) == -1)) {
 					break;
 				}
+				if (in_comment != -1 && (is_line_code_region_start(i) || is_line_code_region_end(i))) {
+					// A code region tag should split a comment block, ending it early.
+					break;
+				}
+				end_line = i;
 			}
 		}
+		return end_line;
+	}
+
+	// Indent-based block.
+	int start_indent = get_indent_level(p_line);
+	for (int i = p_line + 1; i <= line_count; i++) {
+		if (get_line(i).strip_edges().is_empty()) {
+			continue;
+		}
+		if (get_indent_level(i) > start_indent) {
+			end_line = i;
+			continue;
+		}
+		if (is_in_string(i) == -1 && is_in_comment(i) == -1) {
+			break;
+		}
+	}
+	return end_line;
+}
+
+bool CodeEdit::_fold_line(int p_line) {
+	ERR_FAIL_INDEX_V(p_line, get_line_count(), false);
+	if (!is_line_folding_enabled() || !can_fold_line(p_line)) {
+		return false;
+	}
+
+	const int end_line = get_folding_block_end(p_line);
+
+	if (is_line_code_region_start(p_line)) {
+		set_line_background_color(p_line, theme_cache.folded_code_region_color);
 	}
 
 	for (int i = p_line + 1; i <= end_line; i++) {
@@ -2855,6 +2865,7 @@ void CodeEdit::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("is_line_folding_enabled"), &CodeEdit::is_line_folding_enabled);
 
 	ClassDB::bind_method(D_METHOD("can_fold_line", "line"), &CodeEdit::can_fold_line);
+	ClassDB::bind_method(D_METHOD("get_folding_block_end", "line"), &CodeEdit::get_folding_block_end);
 
 	ClassDB::bind_method(D_METHOD("fold_line", "line"), &CodeEdit::fold_line);
 	ClassDB::bind_method(D_METHOD("unfold_line", "line"), &CodeEdit::unfold_line);
