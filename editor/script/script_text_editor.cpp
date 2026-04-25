@@ -184,6 +184,8 @@ void ScriptTextEditor::EditMenusSTE::_breakpoint_item_pressed(int p_idx) {
 ScriptTextEditor::EditMenusSTE::EditMenusSTE() {
 	edit_menu->get_popup()->add_shortcut(ED_GET_SHORTCUT("script_text_editor/evaluate_selection"), EDIT_EVALUATE);
 	_popup_move_item(EDIT_DUPLICATE_LINES, edit_menu->get_popup());
+	edit_menu->get_popup()->add_shortcut(ED_GET_SHORTCUT("script_text_editor/select_function"), EDIT_SELECT_FUNCTION);
+	_popup_move_item(EDIT_SELECT_ALL, edit_menu->get_popup());
 	goto_menu->get_popup()->add_shortcut(ED_GET_SHORTCUT("script_text_editor/goto_function"), SEARCH_LOCATE_FUNCTION);
 	_popup_move_item(SEARCH_GOTO_LINE, goto_menu->get_popup(), false);
 	goto_menu->get_popup()->add_shortcut(ED_GET_SHORTCUT("script_text_editor/goto_symbol"), LOOKUP_SYMBOL);
@@ -1764,6 +1766,37 @@ bool ScriptTextEditor::_edit_option(int p_op) {
 		case SEARCH_LOCATE_FUNCTION: {
 			quick_open->popup_dialog(get_functions());
 		} break;
+		case EDIT_SELECT_FUNCTION: {
+			int caret_line = tx->get_caret_line();
+			Vector<String> funcs = get_functions();
+			int start_line = -1;
+			for (int i = 0; i < funcs.size(); i++) {
+				int fn_line = funcs[i].get_slicec(':', 1).to_int() - 1;
+				if (fn_line >= 0 && fn_line <= caret_line && fn_line > start_line) {
+					start_line = fn_line;
+				}
+			}
+			if (start_line < 0) {
+				break;
+			}
+			int end_line = start_line;
+			if (tx->can_fold_line(start_line)) {
+				end_line = tx->get_folding_block_end(start_line);
+			}
+			if (end_line < start_line) {
+				end_line = start_line;
+			}
+			if (caret_line > end_line) {
+				// Caret is past the end of the nearest enclosing function.
+				break;
+			}
+			int end_col = tx->get_line(end_line).length();
+			tx->remove_secondary_carets();
+			tx->deselect();
+			tx->select(start_line, 0, end_line, end_col);
+			tx->set_caret_line(end_line, true, false, -1);
+			tx->set_caret_column(end_col);
+		} break;
 		case DEBUG_TOGGLE_BREAKPOINT: {
 			Vector<int> sorted_carets = tx->get_sorted_carets();
 			int last_line = -1;
@@ -2636,6 +2669,7 @@ void ScriptTextEditor::register_editor() {
 	ED_SHORTCUT_OVERRIDE("script_text_editor/duplicate_selection", "macos", KeyModifierMask::SHIFT | KeyModifierMask::META | Key::C);
 	ED_SHORTCUT("script_text_editor/duplicate_lines", TTRC("Duplicate Lines"), KeyModifierMask::CMD_OR_CTRL | KeyModifierMask::ALT | Key::DOWN);
 	ED_SHORTCUT_OVERRIDE("script_text_editor/duplicate_lines", "macos", KeyModifierMask::CMD_OR_CTRL | KeyModifierMask::SHIFT | Key::DOWN);
+	ED_SHORTCUT("script_text_editor/select_function", TTRC("Select Current Function"), KeyModifierMask::ALT | KeyModifierMask::SHIFT | Key::M);
 	ED_SHORTCUT("script_text_editor/evaluate_selection", TTRC("Evaluate Selection"), KeyModifierMask::CMD_OR_CTRL | KeyModifierMask::SHIFT | Key::E);
 	ED_SHORTCUT("script_text_editor/toggle_word_wrap", TTRC("Toggle Word Wrap"), KeyModifierMask::ALT | Key::Z);
 	ED_SHORTCUT("script_text_editor/trim_trailing_whitespace", TTRC("Trim Trailing Whitespace"), KeyModifierMask::CMD_OR_CTRL | KeyModifierMask::ALT | Key::T);
